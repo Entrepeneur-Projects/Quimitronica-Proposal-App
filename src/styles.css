@@ -1,0 +1,121 @@
+@import 'tailwindcss';
+
+:root {
+  --qf-line: #115dcc;
+  --qf-accent: #1596b5;
+  --qf-fill: #dceaf8;
+  --qf-surface: #ffffff;
+  --qf-bg: #f3f7fc;
+  --qf-graphite: #6e7275;
+  --qf-neutral: #aab6c5;
+  --qf-dark: #0b1f3a;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes revealUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chemFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes chemRotateSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-reveal {
+  animation: revealUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-reveal-1 {
+  animation: revealUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.animate-reveal-2 {
+  animation: revealUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both;
+}
+
+.animate-chem-float {
+  animation: chemFloat 7s ease-in-out infinite;
+}
+
+.animate-chem-rotate {
+  animation: chemRotateSlow 48s linear infinite;
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 30s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Sober sharp-corner card with bottom accent bar animation */
+.sober-card {
+  position: relative;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+
+.sober-card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0%;
+  background-color: #115dcc;
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sober-card:hover {
+  transform: translateY(-4px);
+}
+
+.sober-card:hover::after {
+  width: 100%;
+}
+
+/* Exact seamless interlocking honeycomb grid (zero overlapping strokes) */
+.benzene-grid {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34.641' viewBox='0 0 60 34.641'%3E%3Cg fill='none' stroke='%2394a3b8' stroke-width='0.75' stroke-opacity='0.14'%3E%3Cpath d='M10 17.3205 L20 0 L40 0 L50 17.3205 L40 34.641 L20 34.641 Z'/%3E%3Cpath d='M0 17.3205 H10 M50 17.3205 H60'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 60px 34.641px;
+}
+
+.benzene-grid-light {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34.641' viewBox='0 0 60 34.641'%3E%3Cg fill='none' stroke='%2364748b' stroke-width='0.7' stroke-opacity='0.08'%3E%3Cpath d='M10 17.3205 L20 0 L40 0 L50 17.3205 L40 34.641 L20 34.641 Z'/%3E%3Cpath d='M0 17.3205 H10 M50 17.3205 H60'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 60px 34.641px;
+}
