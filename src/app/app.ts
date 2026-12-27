@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, ElementRef, inject, PLATFORM_ID, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, OnInit, PLATFORM_ID, signal, viewChild } from '@angular/core';
 
 interface HeroSlide {
   eyebrow: string;
@@ -33,7 +33,7 @@ interface LogoItem {
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
-export class App {
+export class App implements OnInit {
   private readonly platformId = inject(PLATFORM_ID);
   protected readonly heatmapLayer = viewChild<ElementRef<HTMLDivElement>>('heatmapLayer');
 
@@ -41,6 +41,46 @@ export class App {
   protected readonly mobileMenuOpen = signal(false);
   protected readonly heatmapOpen = signal(false);
   protected readonly heatmapPoints = signal(0);
+
+  ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      void this.registerPageAccess();
+    }
+  }
+
+  private async registerPageAccess(): Promise<void> {
+    const accessedAt = new Date().toISOString();
+    let country = 'Desconocido';
+    let countryCode = 'XX';
+
+    try {
+      const response = await fetch('https://ipapi.co/json/', { headers: { Accept: 'application/json' } });
+      if (response.ok) {
+        const location = (await response.json()) as { country_name?: string; country_code?: string };
+        country = location.country_name || country;
+        countryCode = location.country_code || countryCode;
+      }
+    } catch {
+      // El registro continúa con valores de respaldo si el servicio de geolocalización no responde.
+    }
+
+    try {
+      await fetch('/api/page-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service: 'Page Access',
+          content: {
+            country,
+            country_code: countryCode,
+            accessed_at: accessedAt,
+          },
+        }),
+      });
+    } catch {
+      // El registro de analítica no debe impedir la carga de la página.
+    }
+  }
 
   protected readonly slides: HeroSlide[] = [
     {
