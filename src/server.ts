@@ -1,52 +1,50 @@
+import { AngularAppEngine, createRequestHandler } from '@angular/ssr';
 import {
-  AngularNodeAppEngine,
-  createNodeRequestHandler,
-  isMainModule,
-  writeResponseToNodeResponse,
-} from '@angular/ssr/node';
-import express from 'express';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+  getAllowedHosts,
+  getContext,
+  getTrustProxyHeaders,
+} from '@netlify/angular-runtime/app-engine.js';
 
-function loadEnvFile(): void {
-  const envPath = join(process.cwd(), '.env');
-  if (!existsSync(envPath)) return;
-  const content = readFileSync(envPath, 'utf-8');
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eqIndex = line.indexOf('=');
-    if (eqIndex === -1) continue;
-    const key = line.slice(0, eqIndex).trim();
-    const value = line.slice(eqIndex + 1).trim();
-    if (key && !(key in process.env)) {
-      process.env[key] = value;
-    }
-  }
+const MAX_BODY_BYTES = 4 * 1024;
+
+// On Netlify the variables come from the project settings. Locally, `ng serve` reads them from .env.
+try {
+  process.loadEnvFile();
+} catch {
+  // No .env file available.
 }
 
-loadEnvFile();
+const angularApp = new AngularAppEngine({
+  allowedHosts: getAllowedHosts(),
+  trustProxyHeaders: getTrustProxyHeaders(),
+});
 
-const browserDistFolder = join(import.meta.dirname, '../browser');
-
-const app = express();
-const angularApp = new AngularNodeAppEngine();
-
-app.use(express.json({ limit: '4kb' }));
-
-app.post('/api/page-access', async (req, res) => {
+async function handlePageAccess(request: Request): Promise<Response> {
   const email = process.env['SUPABASE_AUTH_EMAIL'];
   const password = process.env['SUPABASE_AUTH_PASSWORD'];
   const apiKey = process.env['SUPABASE_ANON_KEY'];
   if (!email || !password || !apiKey) {
-    res.status(503).json({ error: 'Page access logging is not configured' });
-    return;
+    return Response.json({ error: 'Page access logging is not configured' }, { status: 503 });
   }
 
-  const content = req.body?.content;
-  if (!content || typeof content.country !== 'string' || typeof content.country_code !== 'string' || typeof content.accessed_at !== 'string') {
-    res.status(400).json({ error: 'Invalid page access payload' });
-    return;
+  const rawBody = await request.arrayBuffer();
+  if (rawBody.byteLength > MAX_BODY_BYTES) {
+    return Response.json({ error: 'Page access payload is too large' }, { status: 413 });
+  }
+
+  let content;
+  try {
+    content = JSON.parse(new TextDecoder().decode(rawBody))?.content;
+  } catch {
+    return Response.json({ error: 'Invalid page access payload' }, { status: 400 });
+  }
+  if (
+    !content ||
+    typeof content.country !== 'string' ||
+    typeof content.country_code !== 'string' ||
+    typeof content.accessed_at !== 'string'
+  ) {
+    return Response.json({ error: 'Invalid page access payload' }, { status: 400 });
   }
 
   try {
@@ -56,13 +54,11 @@ app.post('/api/page-access', async (req, res) => {
       body: JSON.stringify({ email, password }),
     });
     if (!authResponse.ok) {
-      res.status(502).json({ error: 'Supabase authentication failed' });
-      return;
+      return Response.json({ error: 'Supabase authentication failed' }, { status: 502 });
     }
     const auth = (await authResponse.json()) as { access_token?: string };
     if (!auth.access_token) {
-      res.status(502).json({ error: 'Supabase did not return an access token' });
-      return;
+      return Response.json({ error: 'Supabase did not return an access token' }, { status: 502 });
     }
 
     const insertResponse = await fetch('https://tgatxvbdlzvsdaniilte.supabase.co/rest/v1/Android-Notifications', {
@@ -76,66 +72,29 @@ app.post('/api/page-access', async (req, res) => {
       body: JSON.stringify({ service: 'Quimitronica', content }),
     });
     if (!insertResponse.ok) {
-      res.status(502).json({ error: 'Supabase insert failed' });
-      return;
+      return Response.json({ error: 'Supabase insert failed' }, { status: 502 });
     }
-    res.status(204).end();
+    return new Response(null, { status: 204 });
   } catch {
-    res.status(502).json({ error: 'Page access logging failed' });
+    return Response.json({ error: 'Page access logging failed' }, { status: 502 });
   }
-});
-
-/**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
- */
-
-/**
- * Serve static files from /browser
- */
-app.use(
-  express.static(browserDistFolder, {
-    maxAge: '1y',
-    index: false,
-    redirect: false,
-  }),
-);
-
-/**
- * Handle all other requests by rendering the Angular application.
- */
-app.use((req, res, next) => {
-  angularApp
-    .handle(req)
-    .then((response) =>
-      response ? writeResponseToNodeResponse(response, res) : next(),
-    )
-    .catch(next);
-});
-
-/**
- * Start the server if this module is the main entry point, or it is ran via PM2.
- * The server listens on the port defined by the `PORT` environment variable, or defaults to 4000.
- */
-if (isMainModule(import.meta.url) || process.env['pm_id']) {
-  const port = process.env['PORT'] || 4000;
-  app.listen(port, (error) => {
-    if (error) {
-      throw error;
-    }
-
-    console.log(`Node Express server listening on http://localhost:${port}`);
-  });
 }
 
 /**
- * Request handler used by the Angular CLI (for dev-server and during build) or Firebase Cloud Functions.
+ * Entry point used by Netlify's Angular runtime, which looks for this exact export name.
+ * Static files and prerendered pages are served by the CDN and never reach this handler.
  */
-export const reqHandler = createNodeRequestHandler(app);
+export async function netlifyAppEngineHandler(request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if (request.method === 'POST' && pathname === '/api/page-access') {
+    return handlePageAccess(request);
+  }
+
+  const response = await angularApp.handle(request, getContext());
+  return response ?? new Response('Not found', { status: 404 });
+}
+
+/**
+ * Request handler used by the Angular CLI (dev server and during build).
+ */
+export const reqHandler = createRequestHandler(netlifyAppEngineHandler);
